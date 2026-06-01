@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>極限貪食蛇：五關挑戰</title>
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            color: #00ffcc;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+        }
+
+        #panel {
+            display: flex;
+            gap: 20px;
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            background: #2a2a2a;
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .stat {
+            font-weight: bold;
+        }
+
+        #level-text { color: #ff007f; }
+        #score-text { color: #00ffcc; }
+        #timer-text { color: #ffcc00; }
+        #target-text { color: #a066ff; }
+
+        #game-container {
+            position: relative;
+        }
+
+        canvas {
+            background-color: #111;
+            border: 4px solid #333;
+            border-radius: 4px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+        }
+
+        #message-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 400px;
+            height: 400px;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            transition: all 0.3s;
+        }
+
+        #message-text {
+            font-size: 1.8rem;
+            color: #fff;
+            margin-bottom: 20px;
+            text-align: center;
+            padding: 0 20px;
+        }
+
+        button {
+            background-color: #00ffcc;
+            color: #111;
+            border: none;
+            padding: 10px 25px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        button:hover {
+            background-color: #00ccaa;
+            transform: scale(1.05);
+        }
+
+        #instructions {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #888;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>極限貪食蛇：五關挑戰</h1>
+
+    <div id="panel">
+        <div class="stat">關卡: <span id="level-text">1</span>/5</div>
+        <div class="stat">分數: <span id="score-text">0</span></div>
+        <div class="stat">目標寶石: <span id="target-text">0/5</span></div>
+        <div class="stat">時間: <span id="timer-text">0</span> 秒</div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div id="message-overlay">
+            <div id="message-text">準備好挑戰了嗎？</div>
+            <button id="start-btn" onclick="startGame()">開始遊戲</button>
+        </div>
+    </div>
+
+    <div id="instructions">
+        使用鍵盤方向鍵 (↑ ↓ ← →) 或 WASD 控制蛇的方向。<br>
+        每過一關，地圖上的寶石目標會增加，且蛇的速度會變快！
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        
+        // 顯示數據的 DOM
+        const levelText = document.getElementById("level-text");
+        const scoreText = document.getElementById("score-text");
+        const targetText = document.getElementById("target-text");
+        const timerText = document.getElementById("timer-text");
+        const overlay = document.getElementById("message-overlay");
+        const messageText = document.getElementById("message-text");
+        const startBtn = document.getElementById("start-btn");
+
+        // 遊戲地圖設定
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        // 遊戲狀態變數
+        let snake = [];
+        let gems = []; // 畫面上同時存在的寶石
+        let dx = gridSize;
+        let dy = 0;
+        let score = 0;
+        let currentLevel = 1;
+        let gemsEatenInLevel = 0;
+        let gameInterval = null;
+        let timerInterval = null;
+        let secondsElapsed = 0;
+        let isGameOver = false;
+
+        // 關卡設定：[此關所需寶石數, 蛇的移動速度(毫秒)]
+        const levelSettings = {
+            1: { target: 5, speed: 150 },
+            2: { target: 8, speed: 130 },
+            3: { target: 12, speed: 110 },
+            4: { target: 15, speed: 90 },
+            5: { target: 20, speed: 70 }
+        };
+
+        // 監聽鍵盤事件
+        document.addEventListener("keydown", changeDirection);
+
+        // 初始化/重置某個關卡的狀態
+        function initLevel() {
+            // 讓蛇回到中間
+            snake = [
+                { x: 10 * gridSize, y: 10 * gridSize },
+                { x: 9 * gridSize, y: 10 * gridSize },
+                { x: 8 * gridSize, y: 10 * gridSize }
+            ];
+            dx = gridSize;
+            dy = 0;
+            gemsEatenInLevel = 0;
+            
+            // 生成該關卡需要的初始寶石（這裡設定畫面上同時存在
